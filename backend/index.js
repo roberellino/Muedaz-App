@@ -1,39 +1,42 @@
+
 const express = require('express');
 const cors = require('cors');
-const bodyParser = require('body-parser');
-const admin = require('firebase-admin');
-require('dotenv').config();
+
+const { db } = require('./firebaseAdmin');
 
 const app = express();
-const port = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(bodyParser.json());
+app.use(express.json());
 
-// Inicializar Firebase Admin SDK
-admin.initializeApp({
-  credential: admin.credential.cert({
-    projectId: process.env.FIREBASE_PROJECT_ID,
-    privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
-    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-  }),
-  databaseURL: "https://console.firebase.google.com/project/appmuedaz/firestore/databases/-default-/data/~2F?hl=es"
+// Comprobar que el backend funciona
+app.get('/', (req, res) => {
+  res.status(200).json({
+    status: 'OK',
+    message: 'Backend Muedaz funcionando'
+  });
 });
 
-const db = admin.firestore();
+// Comprobar conexión con Firebase
+app.get('/api/health', async (req, res) => {
+  try {
+    await db.collection('clientes').limit(1).get();
 
-// Middleware para verificar la conexión a Firestore
-const collectionsToCheck = ['clientes', 'productos', 'remitos', 'auth'];
-Promise.all(collectionsToCheck.map(collection => db.collection(collection).get()))
-  .then(() => {
-    console.log('Connected to Firestore');
-  })
-  .catch(error => {
-    console.error('Error connecting to Firestore:', error);
-    process.exit(1); // Salir del proceso si no se puede conectar a Firestore
-  });
+    res.status(200).json({
+      status: 'OK',
+      firebase: 'Conectado'
+    });
+  } catch (error) {
+    console.error('Error Firebase:', error);
 
-// Rutas
+    res.status(500).json({
+      status: 'ERROR',
+      message: error.message
+    });
+  }
+});
+
+// Rutas de la aplicación
 const clientesRouter = require('./routes/clientes');
 const productosRouter = require('./routes/productos');
 const remitosRouter = require('./routes/remitos');
@@ -44,7 +47,5 @@ app.use('/api/productos', productosRouter);
 app.use('/api/remitos', remitosRouter);
 app.use('/api/auth', authRoutes);
 
-// Iniciar el servidor
-app.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
-});
+// Exportar aplicación para Vercel
+module.exports = app;
